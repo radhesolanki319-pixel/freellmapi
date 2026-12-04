@@ -53,6 +53,7 @@ import * as modelMonthlyUsage from '../migrations/20261111_000001_model_monthly_
 import * as profileRoutingStrategy from '../migrations/20261111_000002_profile_routing_strategy.js';
 import * as sotaFreeModelsExpansion from '../migrations/20261119_000001_sota_free_models_expansion.js';
 import * as googleOauthAccountModels from '../migrations/20261204_000001_google_oauth_account_models.js';
+import * as googleOauthModelsUserSource from '../migrations/20261204_000002_google_oauth_models_user_source.js';
 
 export interface MigrationModule {
   up(db: Db): void;
@@ -117,6 +118,7 @@ export const MODEL_MONTHLY_USAGE_FILENAME = '20261111_000001_model_monthly_usage
 export const PROFILE_ROUTING_STRATEGY_FILENAME = '20261111_000002_profile_routing_strategy.ts';
 export const SOTA_FREE_MODELS_EXPANSION_FILENAME = '20261119_000001_sota_free_models_expansion.ts';
 export const GOOGLE_OAUTH_ACCOUNT_MODELS_FILENAME = '20261204_000001_google_oauth_account_models.ts';
+export const GOOGLE_OAUTH_MODELS_USER_SOURCE_FILENAME = '20261204_000002_google_oauth_models_user_source.ts';
 
 export const DEFAULT_MIGRATIONS: readonly DefaultMigration[] = [
   { filename: LEGACY_BASELINE_FILENAME, module: legacyBaseline },
@@ -173,4 +175,5 @@ export const DEFAULT_MIGRATIONS: readonly DefaultMigration[] = [
   { filename: PROFILE_ROUTING_STRATEGY_FILENAME, module: profileRoutingStrategy },
   { filename: SOTA_FREE_MODELS_EXPANSION_FILENAME, module: sotaFreeModelsExpansion },
   { filename: GOOGLE_OAUTH_ACCOUNT_MODELS_FILENAME, module: googleOauthAccountModels },
+  { filename: GOOGLE_OAUTH_MODELS_USER_SOURCE_FILENAME, module: googleOauthModelsUserSource },
 ];

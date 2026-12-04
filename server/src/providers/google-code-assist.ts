@@ -422,16 +422,39 @@ class CodeAssistProvider extends BaseProvider {
     return cred;
   }
 
+  /** User-Agent for project discovery, matching the connect flow's. */
+  private discoveryUserAgent(): string {
+    return this.cfg.antigravity
+      ? ANTIGRAVITY_USER_AGENT
+      : `GeminiCLI/${GEMINI_CLI_VERSION}/validation (linux; x64; terminal)`;
+  }
+
   /** Return a credential whose access token is fresh, refreshing (and
-   * persisting) when inside the refresh lead window. */
+   * persisting) when inside the refresh lead window. Also heals a missing
+   * projectId: connect-time discovery can come back empty while Google is
+   * still provisioning the account's Code Assist project, and without a
+   * project the API refuses every call with a 403 "valid license" error.
+   * Discovery is retried here with the live token and persisted on success,
+   * so the credential heals once instead of failing forever. */
   private async ensureFreshCredential(
     apiKey: string,
     keyId: number | undefined,
   ): Promise<OAuthCredential> {
-    const cred = this.parseCredential(apiKey);
-    if (cred.expiresAt && cred.expiresAt - Date.now() > REFRESH_LEAD_MS) return cred;
-    const client = this.requireClient();
-    return refreshDeduped(this.cfg.provider, client, cred, keyId);
+    let cred = this.parseCredential(apiKey);
+    if (!cred.expiresAt || cred.expiresAt - Date.now() <= REFRESH_LEAD_MS) {
+      const client = this.requireClient();
+      cred = await refreshDeduped(this.cfg.provider, client, cred, keyId);
+    }
+    if (!cred.projectId) {
+      try {
+        const projectId = await fetchCodeAssistProjectId(cred.accessToken, this.discoveryUserAgent());
+        if (projectId) {
+          cred = { ...cred, projectId };
+          persistCredential(keyId, cred);
+        }
+      } catch { /* best-effort: the chat proceeds and surfaces the upstream error */ }
+    }
+    return cred;
   }
 
   private async buildEnvelope(

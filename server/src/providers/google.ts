@@ -122,7 +122,7 @@ function recallThoughtSig(callId: string | undefined, name?: string, args?: unkn
     ?? recallThoughtSigKey(thoughtSigCallKey(name, args));
 }
 
-interface GeminiPart {
+export interface GeminiPart {
   text?: string;
   thought?: boolean;
   inlineData?: {
@@ -147,7 +147,7 @@ interface GeminiCandidate {
   finishReason?: string;
 }
 
-interface GeminiResponse {
+export interface GeminiResponse {
   candidates?: GeminiCandidate[];
   usageMetadata?: {
     promptTokenCount?: number;
@@ -156,7 +156,7 @@ interface GeminiResponse {
   };
 }
 
-type GeminiContent = { role: 'user' | 'model'; parts: GeminiPart[] };
+export type GeminiContent = { role: 'user' | 'model'; parts: GeminiPart[] };
 
 function isGemmaModel(modelId: string): boolean {
   const normalized = modelId.toLowerCase().replace(/^models\//, '');
@@ -213,7 +213,7 @@ function normalizeGeminiArgs(args: unknown): string {
   return JSON.stringify(args ?? {});
 }
 
-function toGeminiFinishReason(finishReason?: string): string {
+export function toGeminiFinishReason(finishReason?: string): string {
   const r = (finishReason ?? '').toUpperCase();
   if (!r) return 'stop';
   if (r === 'MAX_TOKENS') return 'length';
@@ -284,7 +284,7 @@ export function toGeminiExtendedConfig(options?: CompletionOptions): Record<stri
   return out;
 }
 
-function toGeminiTools(tools?: ChatToolDefinition[]): Array<Record<string, unknown>> | undefined {
+export function toGeminiTools(tools?: ChatToolDefinition[]): Array<Record<string, unknown>> | undefined {
   if (!tools || tools.length === 0) return undefined;
 
   const functionDeclarations: Array<Record<string, unknown>> = [];
@@ -307,11 +307,11 @@ function toGeminiTools(tools?: ChatToolDefinition[]): Array<Record<string, unkno
   return out.length > 0 ? out : undefined;
 }
 
-function hasFunctionDeclarations(tools?: Array<Record<string, unknown>>): boolean {
+export function hasFunctionDeclarations(tools?: Array<Record<string, unknown>>): boolean {
   return tools?.some(t => 'functionDeclarations' in t) ?? false;
 }
 
-function toGeminiToolConfig(toolChoice?: ChatToolChoice): { functionCallingConfig: Record<string, unknown> } | undefined {
+export function toGeminiToolConfig(toolChoice?: ChatToolChoice): { functionCallingConfig: Record<string, unknown> } | undefined {
   if (!toolChoice) return undefined;
 
   if (typeof toolChoice === 'string') {
@@ -431,7 +431,7 @@ async function userContentToParts(content: ChatMessage['content']): Promise<Gemi
 // Translate OpenAI messages to Gemini format. Content may arrive as a string,
 // null, or the OpenAI multimodal array envelope. System/assistant/tool messages
 // flatten to text; user messages additionally carry images as inlineData parts.
-async function toGeminiContents(messages: ChatMessage[]): Promise<{
+export async function toGeminiContents(messages: ChatMessage[]): Promise<{
   contents: GeminiContent[];
   systemInstruction?: { parts: Array<{ text: string }> };
 }> {
@@ -520,7 +520,7 @@ async function toGeminiContents(messages: ChatMessage[]): Promise<{
   };
 }
 
-function extractToolCalls(parts: GeminiPart[] | undefined, firstIndex = 0): ChatToolCall[] {
+export function extractToolCalls(parts: GeminiPart[] | undefined, firstIndex = 0): ChatToolCall[] {
   const calls: ChatToolCall[] = [];
   if (!parts) return calls;
 
@@ -548,7 +548,7 @@ function extractToolCalls(parts: GeminiPart[] | undefined, firstIndex = 0): Chat
   return calls;
 }
 
-function extractText(parts: GeminiPart[] | undefined): string | null {
+export function extractText(parts: GeminiPart[] | undefined): string | null {
   if (!parts) return null;
   const text = parts
     .filter(p => p.thought !== true)
@@ -557,7 +557,7 @@ function extractText(parts: GeminiPart[] | undefined): string | null {
   return text.length > 0 ? text : null;
 }
 
-function extractReasoningContent(parts: GeminiPart[] | undefined): string | null {
+export function extractReasoningContent(parts: GeminiPart[] | undefined): string | null {
   if (!parts) return null;
   const text = parts
     .filter(p => p.thought === true)
@@ -566,7 +566,7 @@ function extractReasoningContent(parts: GeminiPart[] | undefined): string | null
   return text.length > 0 ? text : null;
 }
 
-function toGeminiStopSequences(stop: CompletionOptions['stop']): string[] | undefined {
+export function toGeminiStopSequences(stop: CompletionOptions['stop']): string[] | undefined {
   if (!stop) return undefined;
   return Array.isArray(stop) ? stop : [stop];
 }

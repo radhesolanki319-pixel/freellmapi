@@ -121,6 +121,22 @@ export const PLATFORMS: { value: Platform; label: string; url: string; keyless?:
   { value: 'cheapllm', label: 'cheapllm.shop (free: DeepSeek V4.1 Flash)', url: 'https://cheapllm.shop/signup' },
   { value: 'modelscope', label: 'ModelScope (free key, needs Aliyun cn binding)', url: 'https://modelscope.cn/my/myaccesstoken' },
   { value: 'aihorde', label: 'AI Horde (no key needed, slow)', url: 'https://aihorde.net/register', keyless: true },
+  // Consolidation batch (2026-12-04) — mainstream API-key providers ported
+  // from the 9Router/OmniRoute catalogs. Mostly paid; bring your own key.
+  { value: 'deepseek', label: 'DeepSeek', url: 'https://www.deepseek.com' },
+  { value: 'together', label: 'Together AI', url: 'https://www.together.ai' },
+  { value: 'fireworks', label: 'Fireworks AI', url: 'https://fireworks.ai' },
+  { value: 'xai', label: 'xAI (Grok)', url: 'https://x.ai' },
+  { value: 'perplexity', label: 'Perplexity', url: 'https://www.perplexity.ai' },
+  { value: 'hyperbolic', label: 'Hyperbolic', url: 'https://www.hyperbolic.ai' },
+  { value: 'nebius', label: 'Nebius Token Factory', url: 'https://nebius.com' },
+  { value: 'featherless', label: 'Featherless AI', url: 'https://featherless.ai' },
+  { value: 'chutes', label: 'Chutes', url: 'https://chutes.ai' },
+  { value: 'venice', label: 'Venice AI', url: 'https://venice.ai' },
+  { value: 'morph', label: 'Morph', url: 'https://morphllm.com' },
+  { value: 'poolside', label: 'Poolside', url: 'https://poolside.ai' },
+  { value: 'novita', label: 'Novita AI', url: 'https://novita.ai' },
+  { value: 'deepinfra', label: 'DeepInfra', url: 'https://deepinfra.com' },
   // Chinese domestic providers. All four gate API access behind real-name
   // verification on the cloud account, so the label says so up front rather
   // than letting a user mint a key that 401s on every call (the ModelScope

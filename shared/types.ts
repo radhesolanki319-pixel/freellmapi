@@ -62,6 +62,11 @@ export interface ImportSelectedResponse {
 // "payment method required" once the one-time $5 trial credit lapses).
 export type Platform =
   | 'google'
+  // Google account (OAuth) providers — Code Assist internal API, see
+  // server/src/providers/google-code-assist.ts. Credentials are OAuth token
+  // blobs in the api_keys store, not API keys.
+  | 'gemini-cli'
+  | 'antigravity'
   | 'groq'
   | 'cerebras'
   // Sail Research — native Responses API provider. $5 in free credits refreshes
@@ -308,6 +313,25 @@ export type Platform =
   // aihorde.net key raises queue priority. Has a dedicated AIHordeProvider that
   // normalizes the proxy's OpenAI divergences. See issue #345.
   | 'aihorde'
+  // Consolidation batch (2026-12-04, from the user's 9Router/OmniRoute
+  // catalogs) — mainstream OpenAI-compatible API-key providers registered via
+  // the generic OpenAICompatProvider. Model rows arrive via the hosted
+  // catalog / per-provider custom models; none of these is seeded here.
+  // Mostly paid APIs with small or no free tiers; keys are user-supplied.
+  | 'deepseek'
+  | 'together'
+  | 'fireworks'
+  | 'xai'
+  | 'perplexity'
+  | 'hyperbolic'
+  | 'nebius'
+  | 'featherless'
+  | 'chutes'
+  | 'venice'
+  | 'morph'
+  | 'poolside'
+  | 'novita'
+  | 'deepinfra'
   // User-configured OpenAI-compatible endpoint (llama.cpp, LM Studio, vLLM,
   // Ollama, any base_url). The endpoint URL lives on the api_keys row; see #117.
   | 'custom';

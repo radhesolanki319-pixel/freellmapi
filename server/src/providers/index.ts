@@ -1,6 +1,7 @@
 import type { Platform } from '@freellmapi/shared/types.js';
 import type { BaseProvider } from './base.js';
 import { GoogleProvider } from './google.js';
+import { GeminiCliAccountProvider, AntigravityAccountProvider } from './google-code-assist.js';
 import { OpenAICompatProvider } from './openai-compat.js';
 import { CohereProvider } from './cohere.js';
 import { TavilyProvider } from './tavily.js';
@@ -72,6 +73,12 @@ function register(provider: BaseProvider) {
 // cold start; the default 15s false-flags them as broken. 60s covers the
 // bulk; per-call overrides via CompletionOptions.timeoutMs still win.
 register(new GoogleProvider({ timeoutMs: 60_000 }));
+// Google account (OAuth) providers — Gemini CLI / Code Assist sign-in and
+// Antigravity sign-in. Credentials are OAuth token blobs in the key store;
+// see google-code-assist.ts. Long timeout: Code Assist cold starts and
+// reasoning models routinely exceed the 15s default.
+register(new GeminiCliAccountProvider());
+register(new AntigravityAccountProvider());
 register(new KeylessDecisionProvider('halx', 'HAL-X'));
 register(new KeylessDecisionProvider('aisense', 'AI SENSE'));
 
@@ -688,6 +695,83 @@ register(new OpenAICompatProvider({
 // auto-configures and works anonymously (key 0000000000, lowest queue
 // priority); a registered aihorde.net key raises priority. See issue #345.
 register(new AIHordeProvider());
+
+// Consolidation batch (2026-12-04) — providers ported from the user's
+// 9Router / OmniRoute catalogs. All are plain OpenAI-compatible chat APIs
+// (base URLs taken from the 9Router registry / OmniRoute registry entries),
+// so the generic adapter covers them; model rows arrive via the hosted
+// catalog or per-provider custom models. Mostly paid APIs — keys are
+// user-supplied; nothing is seeded.
+register(new OpenAICompatProvider({
+  platform: 'deepseek',
+  name: 'DeepSeek',
+  baseUrl: 'https://api.deepseek.com',
+}));
+register(new OpenAICompatProvider({
+  platform: 'together',
+  name: 'Together AI',
+  baseUrl: 'https://api.together.xyz/v1',
+}));
+register(new OpenAICompatProvider({
+  platform: 'fireworks',
+  name: 'Fireworks AI',
+  baseUrl: 'https://api.fireworks.ai/inference/v1',
+}));
+register(new OpenAICompatProvider({
+  platform: 'xai',
+  name: 'xAI (Grok)',
+  baseUrl: 'https://api.x.ai/v1',
+}));
+register(new OpenAICompatProvider({
+  platform: 'perplexity',
+  name: 'Perplexity',
+  baseUrl: 'https://api.perplexity.ai',
+}));
+register(new OpenAICompatProvider({
+  platform: 'hyperbolic',
+  name: 'Hyperbolic',
+  baseUrl: 'https://api.hyperbolic.xyz/v1',
+}));
+register(new OpenAICompatProvider({
+  platform: 'nebius',
+  name: 'Nebius Token Factory',
+  baseUrl: 'https://api.studio.nebius.ai/v1',
+}));
+register(new OpenAICompatProvider({
+  platform: 'featherless',
+  name: 'Featherless AI',
+  baseUrl: 'https://api.featherless.ai/v1',
+}));
+register(new OpenAICompatProvider({
+  platform: 'chutes',
+  name: 'Chutes',
+  baseUrl: 'https://llm.chutes.ai/v1',
+}));
+register(new OpenAICompatProvider({
+  platform: 'venice',
+  name: 'Venice AI',
+  baseUrl: 'https://api.venice.ai/api/v1',
+}));
+register(new OpenAICompatProvider({
+  platform: 'morph',
+  name: 'Morph',
+  baseUrl: 'https://api.morphllm.com/v1',
+}));
+register(new OpenAICompatProvider({
+  platform: 'poolside',
+  name: 'Poolside',
+  baseUrl: 'https://inference.poolside.ai/v1',
+}));
+register(new OpenAICompatProvider({
+  platform: 'novita',
+  name: 'Novita AI',
+  baseUrl: 'https://api.novita.ai/openai/v1',
+}));
+register(new OpenAICompatProvider({
+  platform: 'deepinfra',
+  name: 'DeepInfra',
+  baseUrl: 'https://api.deepinfra.com/v1/openai',
+}));
 
 // Placeholder so getProvider('custom')/hasProvider('custom')/getAllProviders()
 // behave — but the real instance is built per-key by resolveProvider(), since

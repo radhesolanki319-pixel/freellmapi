@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'url';
 import { runMigrationsSync } from './migrate/runner.js';
 import { seedDefaultProviders } from './seed-providers.js';
+import { seedGoogleOAuthCredentials } from './seed-google-oauth.js';
 import { initEncryptionKey, isEncryptionKeyInitialized, probeStoredSecrets } from '../lib/crypto.js';
 import { restrictAllToOwner, restrictDirToOwner } from '../lib/file-permissions.js';
 import { nodeSqliteFactory } from './node-sqlite.js';
@@ -223,6 +224,10 @@ export function initDb(
 
   if (!isEncryptionKeyInitialized()) initEncryptionKey(db);
   seedDefaultProviders(db);
+  // After the declarative seed: restore any Google OAuth credentials the
+  // operator pinned in FREEAPI_GOOGLE_OAUTH_SEED (they cannot be part of the
+  // committed seed bundle — they belong to one person's account).
+  seedGoogleOAuthCredentials(db);
 
   // Recorded once; later boots keep the first answer. Read by
   // services/keyless-defaults.ts ('pending' = new install, not yet applied).

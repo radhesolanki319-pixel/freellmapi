@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import type {
   ChatMessage,
   ChatCompletionResponse,
@@ -228,11 +228,44 @@ export async function fetchAccountEmail(accessToken: string): Promise<string | u
   }
 }
 
+// Wire values match 9Router's LOAD_CODE_ASSIST_METADATA: numeric proto
+// enums (ideType ANTIGRAVITY=9, pluginType GEMINI=2) and the host platform
+// enum (DARWIN_AMD64=1, DARWIN_ARM64=2, LINUX_AMD64=3, LINUX_ARM64=4,
+// WINDOWS_AMD64=5, UNSPECIFIED=0).
+function codeAssistPlatformEnum(): number {
+  if (process.platform === 'darwin') return process.arch === 'arm64' ? 2 : 1;
+  if (process.platform === 'linux') return process.arch === 'arm64' ? 4 : 3;
+  if (process.platform === 'win32') return 5;
+  return 0;
+}
+
 const LOAD_CODE_ASSIST_METADATA = {
-  ideType: 'ANTIGRAVITY',
-  platform: 'PLATFORM_UNSPECIFIED',
-  pluginType: 'GEMINI',
+  ideType: 9,
+  platform: codeAssistPlatformEnum(),
+  pluginType: 2,
 };
+
+/** Discovery headers per provider, mirroring 9Router's appConstants. The
+ *  split matters: the real Antigravity IDE sends ONLY the IDE user-agent on
+ *  loadCodeAssist/onboardUser — Google fingerprints X-Goog-Api-Client /
+ *  Client-Metadata there and silently refuses to provision a project — while
+ *  the Gemini CLI client sends the full google-api-nodejs-client set. */
+function codeAssistDiscoveryHeaders(provider: CodeAssistProviderId, accessToken: string): Record<string, string> {
+  if (provider === 'antigravity') {
+    return {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${accessToken}`,
+      'User-Agent': ANTIGRAVITY_USER_AGENT,
+    };
+  }
+  return {
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${accessToken}`,
+    'User-Agent': 'google-api-nodejs-client/9.15.1',
+    'X-Goog-Api-Client': 'google-cloud-sdk vscode_cloudshelleditor/0.1',
+    'Client-Metadata': JSON.stringify(LOAD_CODE_ASSIST_METADATA),
+  };
+}
 
 function extractProjectId(data: unknown): string | null {
   const project = (data as { cloudaicompanionProject?: unknown })?.cloudaicompanionProject;
@@ -250,12 +283,8 @@ function extractProjectId(data: unknown): string | null {
  * projectId.js): loadCodeAssist first, onboardUser with the default tier
  * when the account has no project yet. Returns null when undiscoverable —
  * callers may still chat with an undefined project for some tiers. */
-export async function fetchCodeAssistProjectId(accessToken: string, userAgent: string): Promise<string | null> {
-  const headers = {
-    'Content-Type': 'application/json',
-    Authorization: `Bearer ${accessToken}`,
-    'User-Agent': userAgent,
-  };
+export async function fetchCodeAssistProjectId(accessToken: string, provider: CodeAssistProviderId): Promise<string | null> {
+  const headers = codeAssistDiscoveryHeaders(provider, accessToken);
   const loadRes = await fetch(LOAD_CODE_ASSIST_URL, {
     method: 'POST',
     headers,
@@ -356,7 +385,39 @@ export function antigravityUpstreamModelId(modelId: string): string {
 
 const GEMINI_CLI_VERSION = '0.34.0';
 const GEMINI_CLI_API_CLIENT = 'google-genai-sdk/1.41.0 gl-node/v22.19.0';
-const ANTIGRAVITY_USER_AGENT = 'Antigravity/1.5.5 (linux; x64)';
+/** The Antigravity Hub desktop fingerprint 9Router sends
+ *  (ANTIGRAVITY_IDE_USER_AGENT, version pinned in its
+ *  src/mitm/antigravityIdeVersion.js). The AG 2.x backend gates its model
+ *  catalog on this client identity: the previous made-up
+ *  'Antigravity/1.5.5 (linux; x64)' string got a blanket upstream 404
+ *  "Requested entity was not found" for every model, while the account
+ *  itself authenticated fine. The profile intentionally matches the Hub
+ *  client (macOS arm64), not the server host. */
+const ANTIGRAVITY_USER_AGENT = 'antigravity/hub/2.33.0 darwin/arm64';
+
+/** 9Router's ANTIGRAVITY_DEFAULT_SYSTEM: the real client always opens the
+ *  system prompt with this identity text. */
+const ANTIGRAVITY_DEFAULT_SYSTEM = 'You are Antigravity Agent, a powerful agentic AI coding assistant designed by the Google engineering team.\nYou are pair programming with a USER to solve their coding task. The task may require creating a new codebase, modifying or debugging an existing codebase, or simply answering a question.\nThe USER will send you requests, which you must always prioritize addressing. User requests are enclosed within <USER_REQUEST> tags.';
+
+/** Deterministic UUID from a seed (9Router's uuidFromSeed: sha256, version
+ *  nibble forced to 5, variant bits set). */
+function uuidFromSeed(seed: string): string {
+  const bytes = createHash('sha256').update(String(seed || 'antigravity')).digest().subarray(0, 16);
+  bytes[6] = (bytes[6] & 0x0f) | 0x50;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = bytes.toString('hex');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+/** 9Router's toNumericSessionId: numeric strings pass through, anything
+ *  else hashes to a NEGATIVE decimal string (the form the real client's
+ *  session ids take). */
+function toNumericSessionId(sessionId: string): string {
+  if (/^-?\d+$/.test(sessionId)) return sessionId;
+  const hash = createHash('sha256').update(sessionId).digest();
+  const n = hash.readBigUInt64BE(0) & 0x7fffffffffffffffn;
+  return `-${n.toString()}`;
+}
 
 interface CodeAssistProviderConfig {
   provider: CodeAssistProviderId;
@@ -422,13 +483,6 @@ class CodeAssistProvider extends BaseProvider {
     return cred;
   }
 
-  /** User-Agent for project discovery, matching the connect flow's. */
-  private discoveryUserAgent(): string {
-    return this.cfg.antigravity
-      ? ANTIGRAVITY_USER_AGENT
-      : `GeminiCLI/${GEMINI_CLI_VERSION}/validation (linux; x64; terminal)`;
-  }
-
   /** Return a credential whose access token is fresh, refreshing (and
    * persisting) when inside the refresh lead window. Also heals a missing
    * projectId: connect-time discovery can come back empty while Google is
@@ -447,7 +501,7 @@ class CodeAssistProvider extends BaseProvider {
     }
     if (!cred.projectId) {
       try {
-        const projectId = await fetchCodeAssistProjectId(cred.accessToken, this.discoveryUserAgent());
+        const projectId = await fetchCodeAssistProjectId(cred.accessToken, this.cfg.provider);
         if (projectId) {
           cred = { ...cred, projectId };
           persistCredential(keyId, cred);
@@ -487,22 +541,34 @@ class CodeAssistProvider extends BaseProvider {
     };
 
     if (this.cfg.antigravity) {
-      // Antigravity fingerprints system prompts and expects its own identity
-      // first (9Router injects the same kind of line).
-      const identity = 'You are Antigravity, a helpful AI assistant.';
+      // The real client always opens the system prompt with the Antigravity
+      // identity (9Router injects ANTIGRAVITY_DEFAULT_SYSTEM the same way).
       const existing = request.systemInstruction as { parts?: Array<{ text: string }> } | undefined;
       const parts = existing?.parts ?? [];
       if (!parts.some(p => typeof p.text === 'string' && p.text.includes('You are Antigravity'))) {
-        request.systemInstruction = { parts: [{ text: identity }, ...parts] };
+        request.systemInstruction = { parts: [{ text: ANTIGRAVITY_DEFAULT_SYSTEM }, ...parts] };
+      }
+      // 9Router caps Antigravity output at 64000 tokens.
+      const generationConfig = request.generationConfig as { maxOutputTokens?: unknown };
+      if (typeof generationConfig.maxOutputTokens === 'number' && generationConfig.maxOutputTokens > 64_000) {
+        generationConfig.maxOutputTokens = 64_000;
+      }
+      // With tools present the IDE sends VALIDATED function calling, not
+      // the client's tool_choice mapping.
+      if (hasFunctionDeclarations(tools)) {
+        request.toolConfig = { functionCallingConfig: { mode: 'VALIDATED' } };
       }
       const sessionSeed = cred.email ?? String(cred.projectId ?? 'account');
-      const sessionId = String(
-        parseInt(createHash('sha256').update(`antigravity:${sessionSeed}`).digest('hex').slice(0, 15), 16),
-      );
+      const sessionId = toNumericSessionId(sessionSeed);
       request.sessionId = sessionId;
       envelope.userAgent = 'antigravity';
-      envelope.requestType = 'agent';
-      envelope.requestId = `agent/${randomUUID()}/${Date.now()}/${randomUUID()}/1`;
+      // No requestType on the chat path: the official client omits it, and
+      // 9Router found that sending requestType:'agent' makes Google bucket
+      // the request separately (detail-free RESOURCE_EXHAUSTED refusals).
+      const conversationId = uuidFromSeed(`antigravity:conversation:${sessionId}`);
+      const trajectoryId = uuidFromSeed(`antigravity:trajectory:${sessionId}:${upstreamModel}:agent`);
+      const step = Math.max(1, translated.contents.length * 2 - 1);
+      envelope.requestId = `agent/${conversationId}/${Date.now()}/${trajectoryId}/${step}`;
     }
     return envelope;
   }

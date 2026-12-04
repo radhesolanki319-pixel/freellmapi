@@ -19,8 +19,17 @@ import {
  * FreeLLMAPI has no public callback guarantee, so — like 9Router — the user
  * pastes the result back: open the authorize URL, sign in, copy the full
  * loopback redirect URL (or just the code) from the browser's address bar,
- * and POST it to /connect. Tokens are stored encrypted in api_keys and are
- * never returned by any endpoint.
+ * and POST it to /connect. Tokens are stored encrypted in api_keys; the
+ * plaintext tokens are never returned by any endpoint.
+ *
+ * Durability: on ephemeral-disk hosts the database is rebuilt from the
+ * declarative seed on every restart, which wipes runtime-connected accounts.
+ * The connect response therefore also returns the stored ciphertext triple
+ * as `seedEntry`, and GET /:provider/seed re-exports it, so an operator can
+ * pin it in the FREEAPI_GOOGLE_OAUTH_SEED env var — boot re-inserts it
+ * whenever the provider has no key row (see db/seed-google-oauth.ts). The
+ * triple is AES-256-GCM ciphertext under the server's ENCRYPTION_KEY and is
+ * useless without it.
  */
 export const googleOAuthRouter = Router();
 
@@ -72,10 +81,7 @@ googleOAuthRouter.post('/:provider/connect', async (req: Request, res: Response)
   try {
     const cred = await exchangeAuthCode(provider, client, codeOrUrl);
     cred.email = await fetchAccountEmail(cred.accessToken);
-    const userAgent = provider === 'antigravity'
-      ? 'Antigravity/1.5.5 (linux; x64)'
-      : 'GeminiCLI/0.34.0/validation (linux; x64; terminal)';
-    cred.projectId = (await fetchCodeAssistProjectId(cred.accessToken, userAgent).catch(() => null)) ?? undefined;
+    cred.projectId = (await fetchCodeAssistProjectId(cred.accessToken, provider).catch(() => null)) ?? undefined;
 
     const { encrypted, iv, authTag } = encrypt(serializeOAuthCredential(cred));
     const result = getDb()
@@ -90,8 +96,35 @@ googleOAuthRouter.post('/:provider/connect', async (req: Request, res: Response)
       platform: provider,
       email: cred.email ?? null,
       projectId: cred.projectId ?? null,
+      // Ciphertext triple for FREEAPI_GOOGLE_OAUTH_SEED (see header comment).
+      seedEntry: { encrypted, iv, authTag },
     });
   } catch (err) {
     res.status(502).json({ error: { message: `Google sign-in failed: ${(err as Error).message}` } });
   }
+});
+
+googleOAuthRouter.get('/:provider/seed', (req: Request, res: Response) => {
+  const provider = providerParam(req, res);
+  if (!provider) return;
+  const row = getDb()
+    .prepare(`
+      SELECT label, encrypted_key AS encrypted, iv, auth_tag AS authTag
+        FROM api_keys
+       WHERE platform = ?
+       ORDER BY id DESC
+       LIMIT 1
+    `)
+    .get(provider) as { label: string; encrypted: string; iv: string; authTag: string } | undefined;
+  if (!row) {
+    res.status(404).json({ error: { message: `No connected ${provider} account to export` } });
+    return;
+  }
+  res.json({
+    platform: provider,
+    label: row.label,
+    encrypted: row.encrypted,
+    iv: row.iv,
+    authTag: row.authTag,
+  });
 });
